@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Neo Analytics Dashboard</title>
+
+<!-- Bootstrap 5 + Icons -->
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+<!-- Chart.js -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+<style>
+  :root{
+    --bg: #0b0b0f;
+    --bg-2: #12121a;
+    --panel: #171722;
+    --muted: #a7a7b3;
+    --text: #f3f3f8;
+    --primary: #b490ff; /* lavender */
+    --primary-2:#6d4aff; /* purple */
+    --accent: #ffd166;   /* warm yellow */
+    --success:#7dd87d;
+    --danger:#ff6b6b;
+  }
+
+  html,body{height:100%}
+  body{
+    background: radial-gradient(1200px 800px at -10% -10%, #1b1631 0%, transparent 60%),
+                radial-gradient(1200px 800px at 110% 110%, #1a1d3a 0%, transparent 55%),
+                var(--bg);
+    color:var(--text);
+    font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, "Helvetica Neue", Arial;
+  }
+
+  /* Sidebar */
+  .sidebar{
+    width:84px;
+    background: linear-gradient(180deg, #12121a 0%, #0c0c12 100%);
+    border-right: 1px solid rgba(255,255,255,.06);
+    position:fixed; inset:0 auto 0 0; z-index:9;
+    display:flex; flex-direction:column; align-items:center; padding:18px 0;
+  }
+  .sidebar .logo{
+    width:48px;height:48px;border-radius:14px;
+    background: linear-gradient(135deg, #6d4aff 0%, #b490ff 100%);
+    display:grid; place-items:center; color:#fff; font-weight:700; letter-spacing:.5px;
+    box-shadow: 0 8px 30px rgba(109,74,255,.45);
+  }
+  .side-link{
+    width:48px;height:48px;border-radius:14px; display:grid;place-items:center;
+    color:#d9d9e6; margin-top:14px; opacity:.85; transition:.2s ease;
+  }
+  .side-link.active{ background:#201f31; color:#bfa9ff; box-shadow: inset 0 0 0 1px rgba(255,255,255,.06); opacity:1 }
+  .side-link:hover{ transform:translateY(-2px); opacity:1 }
+
+  /* Main layout */
+  .main{
+    margin-left:84px;
+    padding:26px 26px 60px;
+  }
+
+  .page-title{
+    font-weight:800; letter-spacing:.4px;
+  }
+
+  /* Date selector pills */
+  .pill-row{ display:flex; gap:10px; overflow:auto; padding-bottom:6px; }
+  .pill{
+    min-width:64px; border:1px solid rgba(255,255,255,.08);
+    background: #141421; color:#ddd; text-align:center;
+    padding:10px 10px; border-radius:16px; cursor:pointer; user-select:none;
+    transition:.2s ease; font-weight:600;
+  }
+  .pill small{ display:block; color:#a9a9b7; font-weight:500; margin-top:2px; }
+  .pill:hover{ transform: translateY(-2px); border-color: rgba(255,255,255,.16); }
+  .pill.active{
+    color:#1a122b;
+    background: linear-gradient(135deg, #d9c7ff 0%, #b490ff 100%);
+    box-shadow: 0 6px 24px rgba(180,144,255,.35);
+  }
+
+  /* Panels / cards */
+  .panel{
+    background: linear-gradient(180deg, rgba(255,255,255,.04), rgba(255,255,255,.02));
+    border:1px solid rgba(255,255,255,.06);
+    border-radius:20px; padding:18px;
+    box-shadow: 0 10px 30px rgba(0,0,0,.35);
+  }
+  .panel.deep{ background: linear-gradient(180deg, #17172a, #121220); }
+  .panel-title{ font-weight:700; }
+
+  .chart-wrap{
+    padding:10px; border-radius:18px; background: linear-gradient(180deg,#141427,#0f0f18);
+  }
+
+  /* “Ongoing” cards */
+  .user-card{
+    border-radius:22px; padding:18px;
+    background: linear-gradient(180deg, #151226, #121220);
+    border: 1px solid rgba(255,255,255,.06);
+    transition:.25s ease; height:100%;
+  }
+  .user-card:hover{ transform: translateY(-4px); box-shadow: 0 10px 26px rgba(109,74,255,.25); }
+  .avatar{
+    width:46px; height:46px; border-radius:50%;
+    border:2px solid rgba(255,255,255,.15); object-fit:cover;
+  }
+  .dot{
+    width:10px; height:10px; border-radius:50%;
+    display:inline-block; margin-right:6px;
+  }
+
+  /* Right rail list items */
+  .mini{
+    background: linear-gradient(180deg,#141421,#0f0f18);
+    border:1px solid rgba(255,255,255,.06);
+    border-radius:18px; padding:12px 14px; display:flex; gap:12px; align-items:center;
+  }
+
+  .badge-soft{
+    background: rgba(255, 209, 102, .15);
+    color: var(--accent);
+    border: 1px solid rgba(255,209,102,.25);
+    padding:4px 8px; border-radius:10px; font-weight:700; font-size:.78rem;
+  }
+
+  /* Scrollbar (nice for dark UI) */
+  ::-webkit-scrollbar{ height:8px; width:8px }
+  ::-webkit-scrollbar-thumb{ background:#2a2a39; border-radius:20px }
+</style>
+</head>
+<body>
+
+<!-- Sidebar -->
+<aside class="sidebar">
+  <div class="logo">NX</div>
+  <a class="side-link active" href="#" title="Statistics"><i class="bi bi-pie-chart-fill fs-5"></i></a>
+  <a class="side-link" href="#" title="Calls"><i class="bi bi-telephone-fill fs-5"></i></a>
+  <a class="side-link" href="#" title="Users"><i class="bi bi-people-fill fs-5"></i></a>
+  <a class="side-link" href="#" title="Layers"><i class="bi bi-layers-fill fs-5"></i></a>
+  <a class="side-link" href="#" title="Settings"><i class="bi bi-gear-fill fs-5"></i></a>
+</aside>
+
+<main class="main">
+  <div class="container-fluid">
+    <div class="row g-4">
+
+      <!-- Left + center -->
+      <div class="col-xl-9">
+        <!-- Header row -->
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <h2 class="page-title">Statistics</h2>
+          <div class="d-flex gap-3 align-items-center">
+            <a href="#" class="text-decoration-none text-light-50">Days</a>
+            <a href="#" class="text-decoration-none text-light-50">Weeks</a>
+            <a href="#" class="text-decoration-none text-light-50">Months</a>
+          </div>
+        </div>
+
+        <!-- Date pills -->
+        <div class="panel deep mb-3">
+          <div class="pill-row">
+            <!-- generated via JS too; keep some static -->
+            <div class="pill"><div>01<br><small>Sat</small></div></div>
+            <div class="pill"><div>02<br><small>Sun</small></div></div>
+            <div class="pill"><div>03<br><small>Mon</small></div></div>
+            <div class="pill"><div>04<br><small>Tue</small></div></div>
+            <div class="pill"><div>05<br><small>Wed</small></div></div>
+            <div class="pill"><div>06<br><small>Thu</small></div></div>
+            <div class="pill"><div>07<br><small>Fri</small></div></div>
+            <div class="pill"><div>08<br><small>Sat</small></div></div>
+            <div class="pill"><div>09<br><small>Sun</small></div></div>
+            <div class="pill active"><div>10<br><small>Mon</small></div></div>
+            <div class="pill"><div>11<br><small>Tue</small></div></div>
+            <div class="pill"><div>12<br><small>Wed</small></div></div>
+            <div class="pill"><div>13<br><small>Thu</small></div></div>
+          </div>
+        </div>
+
+        <!-- Chart -->
+        <div class="panel chart-wrap">
+          <canvas id="mainChart" height="120"></canvas>
+          <div class="text-end text-muted small mt-2">7am → 10pm</div>
+        </div>
+
+        <!-- Ongoing cards -->
+        <h4 class="mt-4 mb-3">Ongoing Calls</h4>
+        <div class="row g-3">
+          <div class="col-md-4">
+            <div class="user-card">
+              <div class="d-flex align-items-center mb-2">
+                <img class="avatar me-3" src="https://i.pravatar.cc/100?img=15" alt="">
+                <div>
+                  <div class="fw-bold">Sophia Hayes</div>
+                  <div class="small text-secondary">01:54:38</div>
+                </div>
+                <span class="ms-auto badge-soft">on call</span>
+              </div>
+              <div class="d-flex align-items-center small text-secondary mb-2">
+                <span class="dot" style="background:var(--success)"></span>34&nbsp;&nbsp;
+                <span class="dot" style="background:var(--primary)"></span>2h 45m
+              </div>
+              <div class="small text-secondary">David Barr • 2 listeners</div>
+            </div>
+          </div>
+
+          <div class="col-md-4">
+            <div class="user-card">
+              <div class="d-flex align-items-center mb-2">
+                <img class="avatar me-3" src="https://i.pravatar.cc/100?img=31" alt="">
+                <div>
+                  <div class="fw-bold">Owen Darnell</div>
+                  <div class="small text-secondary">01:54:38</div>
+                </div>
+                <span class="ms-auto badge-soft">on call</span>
+              </div>
+              <div class="d-flex align-items-center small text-secondary mb-2">
+                <span class="dot" style="background:var(--danger)"></span>10&nbsp;&nbsp;
+                <span class="dot" style="background:var(--primary)"></span>3h 10m
+              </div>
+              <div class="small text-secondary">Kilian Schönberger • 4</div>
+            </div>
+          </div>
+
+          <div class="col-md-4">
+            <div class="user-card">
+              <div class="d-flex align-items-center mb-2">
+                <img class="avatar me-3" src="https://i.pravatar.cc/100?img=5" alt="">
+                <div>
+                  <div class="fw-bold">Emma Larkin</div>
+                  <div class="small text-secondary">01:51:43</div>
+                </div>
+                <span class="ms-auto badge-soft">on call</span>
+              </div>
+              <div class="d-flex align-items-center small text-secondary mb-2">
+                <span class="dot" style="background:var(--success)"></span>29&nbsp;&nbsp;
+                <span class="dot" style="background:var(--primary)"></span>6h 29m
+              </div>
+              <div class="small text-secondary">Jörgen Petersen • 8</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right rail -->
+      <div class="col-xl-3">
+        <h3 class="page-title mb-3">Starting calls</h3>
+        <div class="vstack gap-2 mb-4">
+          <div class="mini">
+            <img class="avatar" src="https://i.pravatar.cc/100?img=12" alt="">
+            <div class="flex-grow-1">
+              <div class="fw-semibold">Liam Grayson</div>
+              <div class="small text-secondary">Sales team</div>
+            </div>
+          </div>
+          <div class="mini">
+            <img class="avatar" src="https://i.pravatar.cc/100?img=48" alt="">
+            <div class="flex-grow-1">
+              <div class="fw-semibold">Mia Jennings</div>
+              <div class="small text-secondary">Support</div>
+            </div>
+          </div>
+        </div>
+
+        <h4 class="mb-3">Break</h4>
+        <div class="vstack gap-2">
+          <div class="mini">
+            <img class="avatar" src="https://i.pravatar.cc/100?img=24" alt="">
+            <div class="flex-grow-1">
+              <div class="fw-semibold">Jack Linton</div>
+              <div class="small text-secondary">Cigarette break</div>
+            </div>
+            <span class="badge-soft">00:17</span>
+          </div>
+          <div class="mini">
+            <img class="avatar" src="https://i.pravatar.cc/100?img=34" alt="">
+            <div class="flex-grow-1">
+              <div class="fw-semibold">Samuel Waters</div>
+              <div class="small text-secondary">Lunch break</div>
+            </div>
+            <span class="badge-soft">00:19</span>
+          </div>
+          <div class="mini">
+            <img class="avatar" src="https://i.pravatar.cc/100?img=19" alt="">
+            <div class="flex-grow-1">
+              <div class="fw-semibold">Henry Mercer</div>
+              <div class="small text-secondary">Lunch break</div>
+            </div>
+            <span class="badge-soft">10:51</span>
+          </div>
+          <div class="mini">
+            <img class="avatar" src="https://i.pravatar.cc/100?img=56" alt="">
+            <div class="flex-grow-1">
+              <div class="fw-semibold">Amelia Rowann</div>
+              <div class="small text-secondary">Cigarette break</div>
+            </div>
+            <span class="badge-soft">30:42</span>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</main>
+
+<!-- Bootstrap JS -->
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
+<script>
+  // Highlight clicked pill
+  document.querySelectorAll('.pill').forEach(p=>{
+    p.addEventListener('click', ()=>{
+      document.querySelectorAll('.pill').forEach(x=>x.classList.remove('active'));
+      p.classList.add('active');
+      // (Optional) trigger data reload for selected day
+    });
+  });
+
+  // Chart.js line + dashed line with gradient fill
+  const ctx = document.getElementById('mainChart');
+  const g = ctx.getContext('2d');
+  const grad = g.createLinearGradient(0, 0, 0, 220);
+  grad.addColorStop(0, 'rgba(180,144,255,0.45)');
+  grad.addColorStop(1, 'rgba(180,144,255,0.02)');
+
+  new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: ['7 am','8 am','9 am','10 am','11 am','12 pm','1 pm','2 pm','3 pm','4 pm','5 pm','6 pm','7 pm','8 pm','9 pm','10 pm'],
+      datasets: [
+        {
+          label: 'Talk time (hrs)',
+          data: [2.2,1.8,2.1,2.3,2.6,2.0,1.1,3.8,2.4,2.5,2.9,2.3,2.7,2.5,2.6,2.6],
+          borderColor: '#b490ff',
+          backgroundColor: grad,
+          borderWidth: 3,
+          pointRadius: 0,
+          fill: true,
+          tension: 0.45
+        },
+        {
+          label: 'Target',
+          data: [2.8,2.2,2.4,2.5,2.4,2.1,2.0,2.7,2.9,3.0,2.6,2.9,2.6,2.7,2.2,3.1],
+          borderColor: '#ffd166',
+          borderWidth: 2,
+          pointRadius: 0,
+          borderDash: [6,6],
+          tension: 0.45
+        }
+      ]
+    },
+   options: {
+  responsive: true,
+  plugins: {
+    legend: {
+      labels: { color: '#fff' }
+    }
+  },
+  scales: {
+    x: {
+      ticks: { color: '#fff' },
+      grid: { color: 'rgba(255,255,255,0.1)' }
+    },
+    y: {
+      ticks: { color: '#fff' },
+      grid: { color: 'rgba(255,255,255,0.1)' },
+      beginAtZero: false,  // don't force it to start at 0
+      suggestedMin: 1,     // set a nicer lower bound
+      suggestedMax: 6      // adjust upper bound so lines look centered
+    }
+  }
+}
+
+  });
+</script>
+</body>
+</html>
